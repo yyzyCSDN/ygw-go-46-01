@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>DBProxy 管理控制台</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; color: #1f2937; }
+    h1 { font-size: 1.4rem; }
+    section { margin-bottom: 1.5rem; }
+    pre { background: #f3f4f6; padding: 1rem; border-radius: 6px; overflow: auto; }
+    input[type=text] { width: 28rem; padding: .4rem; }
+    button { padding: .4rem .9rem; margin-left: .4rem; }
+    table { border-collapse: collapse; width: 100%; }
+    td, th { border: 1px solid #d1d5db; padding: .35rem .6rem; text-align: left; }
+  </style>
+</head>
+<body>
+  <h1>DBProxy 管理控制台</h1>
+  <section>
+    <h2>健康检查</h2>
+    <button onclick="refreshHealth()">刷新</button>
+    <pre id="health">-</pre>
+  </section>
+  <section>
+    <h2>连接池与路由</h2>
+    <button onclick="refreshStats()">刷新</button>
+    <pre id="stats">-</pre>
+  </section>
+  <section>
+    <h2>SQL 查询</h2>
+    <input id="sql" type="text" value="SELECT * FROM accounts" placeholder="输入 SQL">
+    <button onclick="runQuery()">执行</button>
+    <pre id="queryResult">-</pre>
+  </section>
+  <script>
+    async function getJSON(url) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    }
+    async function refreshHealth() {
+      try {
+        const data = await getJSON('/healthz');
+        document.getElementById('health').textContent = JSON.stringify(data, null, 2);
+      } catch (e) {
+        document.getElementById('health').textContent = String(e);
+      }
+    }
+    async function refreshStats() {
+      try {
+        const data = await getJSON('/api/stats');
+        document.getElementById('stats').textContent = JSON.stringify(data, null, 2);
+      } catch (e) {
+        document.getElementById('stats').textContent = String(e);
+      }
+    }
+    async function runQuery() {
+      const sql = document.getElementById('sql').value;
+      try {
+        const res = await fetch('/api/query', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sql: sql })
+        });
+        const text = await res.text();
+        document.getElementById('queryResult').textContent = text;
+      } catch (e) {
+        document.getElementById('queryResult').textContent = String(e);
+      }
+    }
+    refreshHealth();
+    refreshStats();
+  </script>
+</body>
+</html>

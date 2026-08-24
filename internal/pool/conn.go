@@ -151,15 +151,18 @@ func (c *Conn) Rollback() error {
 	return nil
 }
 
-// Reset clears every per-session state so a reused connection cannot leak
-// transaction context to the next session.
+// Reset clears per-session transaction state so a reused connection cannot
+// leak an unfinished transaction to the next session.  It deliberately leaves
+// the broken flag untouched: a broken connection must be rebuilt by Reconnect,
+// not silently "repaired" here, otherwise a known-bad connection slips back
+// into the idle list.  Callers that must also reset a connection in isolation
+// can chain Rollback first when a real transaction is open.
 func (c *Conn) Reset() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.view = make(map[string]map[string]Entry)
 	c.inTxn = false
 	c.autocommit = true
-	c.broken = false
 }
 
 // Snapshot returns the rows visible through this connection for a table.

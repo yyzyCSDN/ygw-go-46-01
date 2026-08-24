@@ -74,7 +74,9 @@ func (p *Pool) Acquire() (*Conn, error) {
 }
 
 // Release returns a connection to the idle list after clearing its
-// transaction state so the next session starts clean.
+// transaction state so the next session starts clean.  Any leftover view,
+// inTxn flag or autocommit override is reset; a broken connection is rejected
+// instead of being recycled so the pool rebuilds it on a later Reconnect.
 func (p *Pool) Release(conn *Conn) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -86,6 +88,12 @@ func (p *Pool) Release(conn *Conn) error {
 		conn.inPool = false
 		return fmt.Errorf("pool: connection %d is broken", conn.id)
 	}
+	// Drop any transaction context the previous session left behind.  This is
+	// what prevents an aborted or half-finished transaction from leaking into
+	// the next checkout: a normal session ends with Commit/Rollback, but error
+	// and close paths can release a connection that is still inTxn with a
+	// populated view and autocommit flipped off.
+	conn.Reset()
 	conn.busy = false
 	if conn.inPool {
 		return fmt.Errorf("pool: connection %d already in pool", conn.id)

@@ -23,9 +23,22 @@ func New(metaStore *meta.Meta) *Router {
 }
 
 // RouteRead chooses the address for a read on a shard.  A session that wrote
-// recently must read the master until replicas are observed to have caught
-// up, otherwise the session would see stale data.
+// recently must read the master until the observed replica lag has elapsed
+// since the write, otherwise the replica has not replayed the write yet and the
+// session would see stale data.  Reads from a session that never wrote, or
+// whose write is older than the lag, fall through to a replica.
 func (r *Router) RouteRead(shardID int, mark model.WriteMark) (string, error) {
+	lag := r.lag.Current()
+	if !mark.UpToDate(lag) {
+		master, err := r.meta.HealthyMaster(shardID)
+		if err != nil {
+			return "", err
+		}
+		if master == "" {
+			return "", fmt.Errorf("rw: shard %d has no healthy master for read-your-writes", shardID)
+		}
+		return master, nil
+	}
 	replicas := r.meta.UpReplicas(shardID)
 	if len(replicas) > 0 {
 		return replicas[0], nil

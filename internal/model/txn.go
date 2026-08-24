@@ -77,10 +77,14 @@ type WriteMark struct {
 	ReplicaLag time.Duration
 }
 
-// UpToDate reports whether replicas with the given lag can serve this mark.
+// UpToDate reports whether a replica whose observed replication lag is lag has
+// replayed past the session's last write, so a read against it would see that
+// write.  lag is the replica's current delay; the write is visible only once
+// more time has elapsed since LastWrite than the replica lags behind.  A
+// session that never wrote always reads up to date.
 func (w WriteMark) UpToDate(lag time.Duration) bool {
 	if w.LastWrite.IsZero() {
 		return true
 	}
-	return lag <= w.ReplicaLag
+	return time.Since(w.LastWrite) >= lag
 }
